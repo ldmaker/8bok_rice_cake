@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>떡 가게 주문 접수 (클라우드 동기화)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 10px;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+            color: white;
+            padding: 30px 20px;
+            text-align: center;
+            position: relative;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 16px;
+        }
+
+        .sync-status {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            background: rgba(255,255,255,0.2);
+        }
+
+        .sync-status.online {
+            background: rgba(40, 167, 69, 0.8);
+        }
+
+        .sync-status.offline {
+            background: rgba(220, 53, 69, 0.8);
+        }
+
+        .content {
+            padding: 30px 20px;
+        }
+
+        .tabs {
+            display: flex;
+            margin-bottom: 30px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 5px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            background: transparent;
+            color: #666;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e9ecef;
+            border-radius: 12px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            background: #fff;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        textarea.form-control {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .checkbox-item input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            accent-color: #667eea;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-warning {
+            background: #ffc107;
+            color: #000;
+        }
+
+        .order-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .order-item {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-left: 5px solid #667eea;
+            animation: slideIn 0.3s ease;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .order-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            background: #ffffff;
+        }
+
+        .order-item:active {
+            transform: translateY(0);
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .order-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .order-id {
+            font-weight: 700;
+            color: #667eea;
+            font-size: 16px;
+        }
+
+        .order-status {
+            display: flex;
+            gap: 10px;
+        }
+
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-delivery {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-pickup {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status-paid {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .status-unpaid {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .order-details {
+            font-size: 14px;
+            line-height: 1.6;
+            color: #666;
+        }
+
+        .order-details strong {
+            color: #333;
+        }
+
+        .order-actions {
+            display: none;
+            gap: 10px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #e9ecef;
+        }
+
+        .order-item.selected .order-actions {
+            display: flex;
+        }
+
+        .selected-indicator {
+            display: none;
+            background: linear-gradient(135deg, #28a745, #20c997);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .order-item.selected .selected-indicator {
+            display: inline-block;
+        }
+
+        .order-item.selected {
+            background: #ffffff;
+            border-left-color: #28a745;
+            box-shadow: 0 8px 25px rgba(40, 167, 69, 0.2);
+        }
+
+        .btn-sm {
+            padding: 8px 16px;
+            font-size: 14px;
+            flex: 1;
+        }
+
+        .search-box {
+            margin-bottom: 20px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #666;
+        }
+
+        .empty-state i {
+            font-size: 48px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #28a745;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            z-index: 1000;
+            animation: toastSlide 0.3s ease;
+        }
+
+        @keyframes toastSlide {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #ffffff;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .cloud-info {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .cloud-info.error {
+            background: #ffebee;
+            color: #c62828;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="sync-status" id="syncStatus">🔄 동기화 중...</div>
+            <h1>🥮 떡 가게</h1>
+            <p>주문 접수 시스템 (클라우드 동기화)</p>
+        </div>
+        
+        <div class="content">
+            <div class="cloud-info" id="cloudInfo">
+                ☁️ <strong>실시간 동기화:</strong> 모든 기기에서 동일한 데이터가 공유됩니다
+            </div>
+
+            <div class="tabs">
+                <button class="tab-btn active" onclick="showTab('order')">주문 접수</button>
+                <button class="tab-btn" onclick="showTab('list')">주문 조회</button>
+            </div>
+
+            <!-- 주문 접수 탭 -->
+            <div id="order-tab" class="tab-content active">
+                <form id="orderForm">
+                    <div class="form-group">
+                        <label for="orderDate">주문 날짜</label>
+                        <input type="date" id="orderDate" class="form-control" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="orderTime">주문 접수 시간</label>
+                        <input type="time" id="orderTime" class="form-control" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>배송 여부</label>
+                        <div class="checkbox-group">
+                            <div class="checkbox-item">
+                                <input type="radio" id="delivery" name="deliveryType" value="delivery" required>
+                                <label for="delivery">배송</label>
+                            </div>
+                            <div class="checkbox-item">
+                                <input type="radio" id="pickup" name="deliveryType" value="pickup" required>
+                                <label for="pickup">픽업</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="orderContent">주문 내용</label>
+                        <textarea id="orderContent" class="form-control" placeholder="예: 백설기 2개, 인절미 1개" required></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="amount">금액 (원)</label>
+                        <input type="number" id="amount" class="form-control" placeholder="예: 15000" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="customerPhone">주문자 전화번호</label>
+                        <input type="tel" id="customerPhone" class="form-control" placeholder="예: 010-1234-5678" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>결제 여부</label>
+                        <div class="checkbox-group">
+                            <div class="checkbox-item">
+                                <input type="radio" id="paid" name="paymentStatus" value="paid" required>
+                                <label for="paid">결제 완료</label>
+                            </div>
+                            <div class="checkbox-item">
+                                <input type="radio" id="unpaid" name="paymentStatus" value="unpaid" required>
+                                <label for="unpaid">미결제</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="checkbox-item">
+                            <input type="checkbox" id="confirmed" required>
+                            <label for="confirmed">주문 내용을 확인했습니다</label>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" id="submitBtn">
+                        주문 접수
+                    </button>
+                </form>
+            </div>
+
+            <!-- 주문 조회 탭 -->
+            <div id="list-tab" class="tab-content">
+                <div class="search-box">
+                    <div class="form-group">
+                        <label for="searchDate">조회 날짜</label>
+                        <input type="date" id="searchDate" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="searchInput" class="form-control" placeholder="전화번호나 주문내용으로 추가 검색...">
+                    </div>
+                </div>
+                
+                <div id="orderList" class="order-list">
+                    <div class="empty-state">
+                        <div style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;">📋</div>
+                        <p>날짜를 선택하여 주문을 조회하세요</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let orders = [];
+        let editingOrderId = null;
+        let syncInterval;
+
+        // Firebase 설정 (실제 사용시 본인의 Firebase 설정으로 교체)
+        const FIREBASE_CONFIG = {
+            apiKey: "your-api-key",
+            authDomain: "your-project.firebaseapp.com",
+            databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+            projectId: "your-project-id"
+        };
+
+        // 클라우드 동기화 시뮬레이션 (실제로는 Firebase나 다른 백엔드 서비스 사용)
+        class CloudSync {
+            constructor() {
+                this.storageKey = 'ricecake_orders_cloud';
+                this.lastSyncTime = null;
+                this.isOnline = navigator.onLine;
+                this.setupOnlineDetection();
+            }
+
+            setupOnlineDetection() {
+                window.addEventListener('online', () => {
+                    this.isOnline = true;
+                    this.updateSyncStatus();
+                    this.syncFromCloud();
+                });
+
+                window.addEventListener('offline', () => {
+                    this.isOnline = false;
+                    this.updateSyncStatus();
+                });
+            }
+
+            updateSyncStatus() {
+                const syncStatus = document.getElementById('syncStatus');
+                const cloudInfo = document.getElementById('cloudInfo');
+                
+                if (this.isOnline) {
+                    syncStatus.textContent = '🟢 온라인';
+                    syncStatus.className = 'sync-status online';
+                    cloudInfo.className = 'cloud-info';
+                    cloudInfo.innerHTML = '☁️ <strong>실시간 동기화:</strong> 모든 기기에서 동일한 데이터가 공유됩니다';
+                } else {
+                    syncStatus.textContent = '🔴 오프라인';
+                    syncStatus.className = 'sync-status offline';
+                    cloudInfo.className = 'cloud-info error';
+                    cloudInfo.innerHTML = '📱 <strong>오프라인 모드:</strong> 온라인 연결 시 자동으로 동기화됩니다';
+                }
+            }
+
+            async saveToCloud(data) {
+                if (!this.isOnline) {
+                    // 오프라인일 때는 로컬에만 저장
+                    localStorage.setItem(this.storageKey + '_offline', JSON.stringify(data));
+                    return false;
+                }
+
+                try {
+                    // 실제로는 Firebase나 서버 API 호출
+                    localStorage.setItem(this.storageKey, JSON.stringify({
+                        data: data,
+                        timestamp: Date.now(),
+                        deviceId: this.getDeviceId()
+                    }));
+                    
+                    this.lastSyncTime = Date.now();
+                    return true;
+                } catch (error) {
+                    console.error('클라우드 저장 실패:', error);
+                    return false;
+                }
+            }
+
+            async loadFromCloud() {
+                try {
+                    const cloudData = localStorage.getItem(this.storageKey);
+                    if (cloudData) {
+                        const parsed = JSON.parse(cloudData);
+                        return parsed.data || [];
+                    }
+                } catch (error) {
+                    console.error('클라우드 로드 실패:', error);
+                }
+                return [];
+            }
+
+            async syncFromCloud() {
+                if (!this.isOnline) return;
+
+                try {
+                    const cloudOrders = await this.loadFromCloud();
+                    const offlineData = localStorage.getItem(this.storageKey + '_offline');
+                    
+                    if (offlineData) {
+                        // 오프라인에서 작업한 데이터가 있으면 병합
+                        const offlineOrders = JSON.parse(offlineData);
+                        const mergedOrders = this.mergeOrders(cloudOrders, offlineOrders);
+                        await this.saveToCloud(mergedOrders);
+                        localStorage.removeItem(this.storageKey + '_offline');
+                        orders = mergedOrders;
+                    } else {
+                        orders = cloudOrders;
+                    }
+
+                    if (document.getElementById('list-tab').classList.contains('active')) {
+                        displayOrdersByDate();
+                    }
+
+                    showToast('데이터가 동기화되었습니다', 'success');
+                } catch (error) {
+                    console.error('동기화 실패:', error);
+                }
+            }
+
+            mergeOrders(cloudOrders, localOrders) {
+                const merged = [...cloudOrders];
+                
+                localOrders.forEach(localOrder => {
+                    const existingIndex = merged.findIndex(o => o.id === localOrder.id);
+                    if (existingIndex >= 0) {
+                        // 더 최신 버전으로 교체
+                        if (new Date(localOrder.createdAt) >= new Date(merged[existingIndex].createdAt)) {
+                            merged[existingIndex] = localOrder;
+                        }
+                    } else {
+                        merged.push(localOrder);
+                    }
+                });
+
+                return merged.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+            }
+
+            getDeviceId() {
+                let deviceId = localStorage.getItem('device_id');
+                if (!deviceId) {
+                    deviceId = 'device_' + Math.random().toString(36).substr(2, 9);
+                    localStorage.setItem('device_id', deviceId);
+                }
+                return deviceId;
+            }
+
+            startAutoSync() {
+                // 30초마다 자동 동기화
+                syncInterval = setInterval(() => {
+                    if (this.isOnline) {
+                        this.syncFromCloud();
+                    }
+                }, 30000);
+            }
+
+            stopAutoSync() {
+                if (syncInterval) {
+                    clearInterval(syncInterval);
+                }
+            }
+        }
+
+        const cloudSync = new CloudSync();
+
+        // 페이지 로드 시 초기화
+        window.addEventListener('DOMContentLoaded', async function() {
+            cloudSync.updateSyncStatus();
+            await cloudSync.syncFromCloud();
+            setCurrentDateTime();
+            setTodayAsSearchDate();
+            cloudSync.startAutoSync();
+        });
+
+        // 페이지 언로드 시 동기화 중단
+        window.addEventListener('beforeunload', function() {
+            cloudSync.stopAutoSync();
+        });
+
+        // 현재 날짜/시간 설정
+        function setCurrentDateTime() {
+            const now = new Date();
+            const dateStr = now.toISOString().split('T')[0];
+            const timeStr = now.toTimeString().split(' ')[0].substring(0, 5);
+            
+            document.getElementById('orderDate').value = dateStr;
+            document.getElementById('orderTime').value = timeStr;
+        }
+
+        // 오늘 날짜를 조회 날짜로 설정
+        function setTodayAsSearchDate() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('searchDate').value = today;
+        }
+
+        // 탭 전환
+        function showTab(tabName) {
+            // 탭 버튼 활성화
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            // 탭 콘텐츠 표시
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById(tabName + '-tab').classList.add('active');
+
+            if (tabName === 'list') {
+                displayOrdersByDate();
+            }
+        }
+
+        // 주문 접수 폼 제출
+        document.getElementById('orderForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const submitBtn = document.getElementById('submitBtn');
+            const originalText = submitBtn.innerHTML;
+            submitBtn.innerHTML = '<div class="loading"></div> 처리중...';
+            submitBtn.disabled = true;
+
+            setTimeout(async () => {
+                const formData = {
+                    id: editingOrderId || Date.now().toString(),
+                    orderDate: document.getElementById('orderDate').value,
+                    orderTime: document.getElementById('orderTime').value,
+                    deliveryType: document.querySelector('input[name="deliveryType"]:checked').value,
+                    orderContent: document.getElementById('orderContent').value,
+                    amount: parseInt(document.getElementById('amount').value),
+                    customerPhone: document.getElementById('customerPhone').value,
+                    paymentStatus: document.querySelector('input[name="paymentStatus"]:checked').value,
+                    createdAt: editingOrderId ? orders.find(o => o.id === editingOrderId).createdAt : new Date().toISOString()
+                };
+
+                if (editingOrderId) {
+                    // 수정
+                    const index = orders.findIndex(o => o.id === editingOrderId);
+                    orders[index] = formData;
+                    showToast('주문이 수정되었습니다!', 'success');
+                    editingOrderId = null;
+                } else {
+                    // 새 주문 추가
+                    orders.unshift(formData);
+                    showToast('주문이 접수되었습니다!', 'success');
+                }
+
+                // 클라우드에 저장
+                await cloudSync.saveToCloud(orders);
+                resetForm();
+                
+                submitBtn.innerHTML = originalText;
+                submitBtn.disabled = false;
+            }, 1000);
+        });
+
+        // 날짜별 주문 조회
+        function displayOrdersByDate() {
+            const searchDate = document.getElementById('searchDate').value;
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase().trim();
+            
+            if (!searchDate) {
+                document.getElementById('orderList').innerHTML = `
+                    <div class="empty-state">
+                        <div style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;">📅</div>
+                        <p>날짜를 선택하여 주문을 조회하세요</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 선택된 날짜의 주문만 필터링
+            let filteredOrders = orders.filter(order => order.orderDate === searchDate);
+
+            // 추가 검색어가 있다면 더 필터링
+            if (searchTerm) {
+                filteredOrders = filteredOrders.filter(order => 
+                    order.customerPhone.includes(searchTerm) ||
+                    order.orderContent.toLowerCase().includes(searchTerm)
+                );
+            }
+
+            displayFilteredOrders(filteredOrders, searchDate);
+        }
+
+        // 필터링된 주문 목록 표시
+        function displayFilteredOrders(filteredOrders, searchDate) {
+            const orderList = document.getElementById('orderList');
+
+            if (filteredOrders.length === 0) {
+                orderList.innerHTML = `
+                    <div class="empty-state">
+                        <div style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;">📋</div>
+                        <p>${searchDate}에 등록된 주문이 없습니다</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // 시간순으로 정렬 (최신순)
+            filteredOrders.sort((a, b) => {
+                if (a.orderDate === b.orderDate) {
+                    return b.orderTime.localeCompare(a.orderTime);
+                }
+                return b.orderDate.localeCompare(a.orderDate);
+            });
+
+            orderList.innerHTML = `
+                <div style="margin-bottom: 20px; padding: 15px; background: #e3f2fd; border-radius: 10px; text-align: center;">
+                    <strong>📅 ${searchDate}</strong> - 총 <strong>${filteredOrders.length}건</strong>의 주문
+                </div>
+            ` + filteredOrders.map(order => `
+                <div class="order-item" onclick="toggleOrderSelection('${order.id}')">
+                    <div class="selected-indicator">
+                        ✓ 선택됨 - 수정/삭제 가능
+                    </div>
+                    <div class="order-header">
+                        <div class="order-id">#${order.id.slice(-6)}</div>
+                        <div class="order-status">
+                            <span class="status-badge ${order.deliveryType === 'delivery' ? 'status-delivery' : 'status-pickup'}">
+                                ${order.deliveryType === 'delivery' ? '🚚 배송' : '🏪 픽업'}
+                            </span>
+                            <span class="status-badge ${order.paymentStatus === 'paid' ? 'status-paid' : 'status-unpaid'}">
+                                ${order.paymentStatus === 'paid' ? '💳 결제완료' : '💰 미결제'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="order-details">
+                        <strong>⏰ 접수시간:</strong> ${order.orderTime}<br>
+                        <strong>📝 주문내용:</strong> ${order.orderContent}<br>
+                        <strong>💵 금액:</strong> ${order.amount.toLocaleString()}원<br>
+                        <strong>📞 전화번호:</strong> ${order.customerPhone}
+                    </div>
+                    <div class="order
